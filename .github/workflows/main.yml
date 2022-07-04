@@ -6,9 +6,6 @@ name: build
       - master
       - '5.6'
       - '5.5'
-  pull_request:
-    branches:
-      - master
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 jobs:
