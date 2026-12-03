@@ -1,0 +1,20 @@
+Kamailio for the TOSSI IMS
+
+Kamailio (https://www.kamailio.org) is licensed under the GNU General Public License,
+version 2 or later (see ../COPYING). Copyright remains with its authors as shown in each file.
+
+Changes by the TOSSI Foundation, 2026, also under GPL-2.0-or-later:
+- src/modules/ims_auth/{authorize.c,ims_auth_mod.c,milenage.c}: local authentication
+  vectors (av_mode=1). These files keep their original notices.
+- tossi/: the TOSSI IMS P-/I-/S-CSCF configuration and container image.
+
+Files in tossi/ written by the TOSSI Foundation carry its copyright line: Dockerfile,
+README.md, config/scscf/scscf-sdcore-auth.cfg and config/{icscf,pcscf,scscf}/*.xml.
+
+The other files in tossi/config/ are copied or adapted from Kamailio's own example
+configuration in misc/examples/ims/ (the TelcoSuite IMS examples) and keep Kamailio's
+GPL-2.0-or-later licence and authorship. CxDataType_Rel7.xsd is Kamailio's copy of the
+3GPP TS 29.229 Cx data-type schema.
+
+Anyone who distributes the TOSSI IMS image must make the corresponding Kamailio source,
+including these changes, available under the GPL; this repository serves that purpose.
