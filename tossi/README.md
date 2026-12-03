@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
 # Kamailio for the TOSSI IMS
 
 This repository is the official Kamailio (https://github.com/kamailio/kamailio), release **6.1.3**, with the TOSSI IMS
