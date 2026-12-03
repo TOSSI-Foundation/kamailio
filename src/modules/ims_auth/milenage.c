@@ -31,7 +31,7 @@ void RijndaelEncrypt(uint8_t out[16], uint8_t key[16], uint8_t in[16])
 	if(context == NULL) {
 		return;
 	}
-	gcryptapi.aes128_encrypt(context, in, out);
+	gcryptapi.aes128_encrypt(out, in, context);
 	gcryptapi.aes128_context_destroy(&context);
 }
 

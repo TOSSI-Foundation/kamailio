@@ -427,7 +427,9 @@ static int w_ims_auth_data_set(
 	}
 
 
-	return ims_auth_data_set(&k, &op, &op_c, &amf);
+	if(ims_auth_data_set(&k, &op, &op_c, &amf) < 0)
+		return -1;
+	return 1;
 }
 
 static int w_ims_auth_data_reset(sip_msg_t *msg, char *_p1, char *_p2)

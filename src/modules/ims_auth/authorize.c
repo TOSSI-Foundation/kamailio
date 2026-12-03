@@ -178,7 +178,7 @@ static inline int ims_auth_hexbin(
 			LM_ERR("invalid char in hex value (%s)\n", fname);
 			return -1;
 		}
-		if((r % 2) == 1) {
+		if((i % 2) == 1) {
 			obin[j] = r;
 			r = 0;
 			j++;
@@ -203,7 +203,7 @@ int ims_auth_data_set(str *pk, str *pop, str *pop_c, str *pamf)
 	if(ret < 0) {
 		return -1;
 	}
-	if(ret == 1) {
+	if(ret == 0) {
 		_ims_auth_data.flags |= IMS_AUTH_FLAG_OPC_SET;
 	}
 
