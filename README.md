@@ -1,118 +1,133 @@
-# Kamailio - The Open Source SIP Server
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-[![Build Status](https://github.com/kamailio/kamailio/actions/workflows/main.yml/badge.svg)](https://github.com/kamailio/kamailio/actions)
-[![Code Triage Badge](https://www.codetriage.com/kamailio/kamailio/badges/users.svg)](https://www.codetriage.com/kamailio/kamailio)
-[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+<p align="center">
+  <img src="docs/images/tossi_logo.webp" width="96" alt="TOSSI logo">
+</p>
 
-Project Website:
+<h1 align="center">TOSSI IMS</h1>
 
-  * https://www.kamailio.org
+<p align="center">
+  The SIP server of the TOSSI IMS: P-CSCF, I-CSCF and S-CSCF for voice and messaging over TOSSI Core.
+</p>
 
-[20 Years Of Kamailio Development: Sep 3, 2001 - Sep 3, 2021](https://www.kamailio.org/w/2021/09/kamailio-20-years-of-development/)
+<p align="center">
+  <a href="https://tossi.org/"><b>tossi.org</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/TOSSI-Foundation/TOSSI-CORE">TOSSI Core</a>
+  &nbsp;·&nbsp;
+  <a href="#build-from-source">Build from source</a>
+</p>
 
 ## Overview
 
-Kamailio is an open source implementation of a SIP Signaling Server. SIP is an open standard protocol specified by the IETF. The core specification document is [RFC3261](https://tools.ietf.org/html/rfc3261).
+TOSSI IMS is based on Kamailio, the open source SIP server ([github.com/kamailio/kamailio](https://github.com/kamailio/kamailio)).
+This repository is Kamailio release 6.1.3 with the TOSSI changes added as separate commits on top. Everything outside
+`tossi/` and the `ims_auth` module is Kamailio as released.
 
-The Kamailio SIP server is designed for scalability, targeting large deployments (e.g. for IP telephony operators or carriers, which have a large subscriber base or route a big volume of calls), but can be also used in enterprises or for personal needs to provide VoIP, Instant Messaging and Presence. Kamailio is well known for its flexibility, robustness, strong security and the extensive number of features - for more information, please see:
+The TOSSI IMS runs three Kamailio instances, one per call session control function (CSCF):
 
-  * https://www.kamailio.org/w/features/
+| Function | Role | SIP port | Diameter peer |
+|---|---|---|---|
+| P-CSCF | First contact point of the UE: registration, IPsec, originating and terminating calls, media through RTPEngine, WebSocket | 5060 (UDP, TCP) | Rx to an Rx/N5 gateway (port 3868) |
+| I-CSCF | Entry point of the home network: selects the S-CSCF | 4060 (UDP, TCP) | Cx to an HSS (port 3869) |
+| S-CSCF | Registrar and session control: authentication, registration, service triggers | 6060 (UDP, TCP) | Cx to an HSS (port 3869) |
 
-Kamailio development was started back in 2001 by [Fraunhofer Fokus](https://www.fokus.fraunhofer.de/), a research institute in Berlin, Germany. At that time the project name was SIP Express Router (aka SER). In 2005, a fork named OpenSER was created, which was renamed to Kamailio in July 2008 due to trademark issues. Starting in the autumn of 2008, Kamailio and SER initiated the process to merge the two projects. After the merge was complete, Kamailio became the main name of the project, being better protected in terms of trademarks.
+## What TOSSI adds
 
-Fraunhofer Fokus is no longer actively involved in the evolution of the project. Kamailio is  now developed and managed by its world wide community. Fokus still uses Kamailio in its research projects (such as OpenIMSCore) and it is hosting events related to the project, such as developer meetings or the Kamailio World Conference.
+| Change | Where |
+|---|---|
+| A fix of the local authentication vector path of `ims_auth` (`av_mode=1`, MILENAGE computed by Kamailio from the SIM's K and OPc) | `src/modules/ims_auth/` (`authorize.c`, `ims_auth_mod.c`, `milenage.c`) |
+| P-CSCF, I-CSCF and S-CSCF configurations for the TOSSI IMS | `tossi/config/` |
+| S-CSCF authentication against the TOSSI Core UDR: K and OPc are read over the `nudr-dr` REST API and passed to `ims_auth`, so no Cx MAR to an HSS is needed for authentication | `tossi/config/scscf/scscf-sdcore-auth.cfg` |
+| The TOSSI IMS container image | `tossi/Dockerfile` |
 
-For more information about Kamailio, see the [website of the project](https://www.kamailio.org), where you can find pointers to documentation, the project wiki and much more.
+The `ims_auth` fix corrects four faults in Kamailio 6.1.3 on the `av_mode=1` path:
 
-## Contributions
+1. `w_ims_auth_data_set` returned 0 on success, which stops the route, so REGISTER was never challenged.
+2. The OPc flag was set when OPc was absent instead of when it was given, which gave wrong authentication vectors.
+3. The AES call passed its arguments in the wrong order, which crashed on the first vector.
+4. Hex parsing stored a byte at the wrong step, so K, OPc and AMF were garbled.
 
-Github pull requests are the recommended way to contribute to Kamailio source code or documentation:
+## Configuration
 
-  * https://github.com/kamailio/kamailio/pulls
+The files in `tossi/config/` are templates. The TOSSI IMS deployment fills in the placeholders for each server and
+mounts the files into the containers; they are not part of the image.
 
-To keep a coherent and consistent history of the development, the commit messages format and content must follow the rules detailed at:
+| Placeholder | Value |
+|---|---|
+| `__IMS_DOMAIN__` | IMS domain, for example `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org` |
+| `__IMS_ADDR__` | Address the CSCFs listen on |
+| `__DB_PASS__` | Password of the CSCF MySQL databases |
+| `__UDR_URL__` | Base URL of the UDR used by the S-CSCF for authentication |
 
-  * https://www.kamailio.org/wikidocs/devel/github-contributions
+```text
+tossi/config/pcscf/   kamailio.cfg, pcscf.cfg, pcscf.xml (Diameter Rx), dispatcher.list,
+                      route/ (register, mo, mt, rtp, websocket, xmlrpc)
+tossi/config/icscf/   kamailio.cfg, icscf.cfg, icscf.xml (Diameter Cx)
+tossi/config/scscf/   kamailio.cfg, scscf.cfg, scscf.xml (Diameter Cx), dispatcher.list,
+                      scscf-sdcore-auth.cfg, CxDataType_Rel7.xsd
+```
 
-Contributions must conform with licensing rules of the Kamailio project.
+The configurations are adapted from the Kamailio IMS examples in `misc/examples/ims/`.
+
+## Build from source
+
+### TOSSI IMS image
+
+From the top folder of the repository:
+
+```sh
+docker build -f tossi/Dockerfile -t <registry>/kamailio-ims:<version> .
+```
+
+The image is the official Kamailio 6.1.3 image (`ghcr.io/kamailio/kamailio-ci:6.1.3-alpine`) with the `ims_auth`
+module of this tree. The module is built with CMake on the same Alpine release as the official image, so that it matches
+its core. TOSSI releases build the image with the release tools of TOSSI-DEPLOY.
+
+### Kamailio
+
+The full server builds as described in [INSTALL](INSTALL):
+
+```sh
+make cfg
+make all
+make install
+```
+
+By default, `make all` does not build modules that need external libraries. Select them with `include_modules`; see
+[INSTALL](INSTALL) for the options. The image above uses Kamailio's CMake build (`cmake -S . -B build`) for the
+`ims_auth` module.
+
+## Project layout
+
+```text
+src/          Kamailio core and modules (src/modules/ims_* for the IMS modules)
+tossi/        TOSSI IMS configurations, Dockerfile, README and NOTICE
+misc/         Kamailio examples, including the IMS examples in misc/examples/ims/
+doc/, etc/    Kamailio documentation and default configuration
+pkg/          Kamailio packaging (deb, rpm, Alpine)
+cmake/, utils/, test/   Kamailio build files, tools and tests
+```
 
 ## License
 
-Main License: GPLv2.
+Kamailio is licensed under the GNU General Public License, version 2 or later (see [COPYING](COPYING)). The TOSSI
+changes are under the same licence. Copyright remains with the authors shown in each file; [tossi/NOTICE](tossi/NOTICE)
+lists the TOSSI changes and the origin of the files in `tossi/`. Anyone who distributes the TOSSI IMS image must make the
+corresponding source available under the GPL; this repository serves that purpose.
 
-Each source code file refers to the license and copyright details in the top of the file. Most of the code is licensed under GPLv2, some parts of the code are licensed under BSD.
+## References
 
-### License Of New Code Contributions
-
-New contributions to the core and several main modules (auth, corex, sl, tls, tm) have to be done under the BSD license. New contributions under the GPL must grant the GPL-OpenSSL linking exception. Contributions to existing components released under BSD must be done under BSD as well.
-
-## Documentation
-
-The main index for documentation is available at:
-
-  * https://www.kamailio.org/w/documentation/
-
-The online documentation for modules in the latest stable branch:
-
-  * https://kamailio.org/docs/modules/stable/
-
-The wiki collects a consistent number of tutorials, the indexes for variables, functions and parameters:
-
-  * https://www.kamailio.org/wikidocs/
-
-Please read the README file in the source code, one per module.
-
-### Installation
-
-Step by step tutorials to install Kamailio from source code are available at:
-
-  * https://www.kamailio.org/wikidocs/#installation
-
-Please read the INSTALL file from the source code for more information.
-
-Repositories for Linux packages:
-
-  * deb: https://www.kamailio.org/wikidocs/packages/debs
-  * rpm: https://www.kamailio.org/wikidocs/packages/rpms
-
-## Issues And Bug Reports
-
-To report a bug or make a request for new features, use the Issues Page in the Kamailio Github project:
-
-  * https://github.com/kamailio/kamailio/issues
-
-## Open Support And Community Discussions
-
-### Mailing Lists
-
-Mailing list for discussions regarding stable versions of Kamailio:
-
-  * **sr-users (at) lists.kamailio.org** - [sr-users web page](https://lists.kamailio.org/mailman3/postorius/lists/sr-users.lists.kamailio.org/)
-
-Mailing list for discussions regarding the development of Kamailio and the state of master (devel) branch:
-
-  * **sr-dev (at) lists.kamailio.org** - [sr-dev web page](https://lists.kamailio.org/mailman3/postorius/lists/sr-dev.lists.kamailio.org/)
-
-Mailing list for discussions with commercial purpose:
-
-  * **business (at) lists.kamailio.org** - [business web page](https://lists.kamailio.org/mailman3/postorius/lists/business.lists.kamailio.org/)
-
-For more information about the mailing lists, please see:
-
-  * https://www.kamailio.org/w/mailing-lists/
-
-### Matrix Channel
-
-An open Matrix discussion channel is managed by the community:
-
-  * server: https://riot.kamailio.dev/
-  * Room: https://riot.kamailio.dev/#/room/#kamailio:matrix.kamailio.dev
-
-## Useful Resources
-
-News:
-
-  * https://www.kamailio.org/w/category/news/
-  * Twitter @kamailio
-
-**Thank you for flying Kamailio!**
+| Project | Use in this repository | Licence |
+|---|---|---|
+| [Kamailio](https://github.com/kamailio/kamailio) | Upstream project, release 6.1.3 | GPL-2.0-or-later |
+| Kamailio IMS examples (TelcoSuite, `misc/examples/ims/`) | Base of the CSCF configurations in `tossi/config/` | GPL-2.0-or-later |
+| `kamailio-ci` image (Kamailio project) | Base of the TOSSI IMS image | |
+| [TOSSI Core](https://github.com/TOSSI-Foundation/TOSSI-CORE), [tossi-udr](https://github.com/TOSSI-Foundation/tossi-udr) | 5G core; the S-CSCF reads K and OPc from the UDR | Apache-2.0 |
+| IETF RFC 3261 | SIP: Session Initiation Protocol | Specification |
+| 3GPP TS 24.229 | IP multimedia call control protocol based on SIP and SDP | Specification |
+| 3GPP TS 29.229 | Cx and Dx interfaces based on the Diameter protocol (and `CxDataType_Rel7.xsd`) | Specification |
+| 3GPP TS 29.214 | Policy and charging control over the Rx reference point | Specification |
+| 3GPP TS 33.203 | Access security for IP-based services (IMS AKA, IPsec) | Specification |
+| 3GPP TS 29.504 | Unified Data Repository services (`nudr-dr`) | Specification |
